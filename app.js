@@ -545,8 +545,10 @@ async function generateServiceBaseSlotsForDateAndBarber(ymd, barberId) {
   const dow = getDowFromYMD(ymd);
   const dayCfg = config.weekly?.[dow];
 
-  if (!dayCfg?.enabled) return [];
+  // Folga específica sempre prevalece; data extra libera o dia mesmo fora da escala.
   if (config.daysOffDates?.includes(ymd)) return [];
+  const isExtraWorkDate = config.workExtraDates?.includes(ymd);
+  if (!dayCfg || (!dayCfg.enabled && !isExtraWorkDate)) return [];
 
   const startMin = toMinutes(dayCfg.start);
   const endMin = toMinutes(dayCfg.end);
@@ -688,6 +690,10 @@ const cfg2 =
     `SELECT ymd FROM barber_days_off WHERE barber_id = ? ORDER BY ymd`,
     [barberId]
   );
+  const extraWorkDates = await dbAll(
+    `SELECT ymd FROM barber_work_extra_dates WHERE barber_id = ? ORDER BY ymd`,
+    [barberId]
+  );
 
   const workDays = {
   0: Number(cfg2.wd0 ?? 0) === 1,
@@ -761,6 +767,7 @@ const cfg2 =
   workDays,
   weekly,
   daysOffDates: offs.map((o) => o.ymd),
+  workExtraDates: extraWorkDates.map((o) => o.ymd),
 };
 }
 async function generateSlotsForDateAndBarber(ymd, barberId) {
@@ -771,8 +778,10 @@ async function generateSlotsForDateAndBarber(ymd, barberId) {
   const dow = getDowFromYMD(ymd);
   const dayCfg = config.weekly?.[dow];
 
-  if (!dayCfg?.enabled) return [];
+  // Folga específica tem prioridade sobre qualquer outra regra.
   if (config.daysOffDates?.includes(ymd)) return [];
+  const isExtraWorkDate = config.workExtraDates?.includes(ymd);
+  if (!dayCfg || (!dayCfg.enabled && !isExtraWorkDate)) return [];
 
   const startMin = toMinutes(dayCfg.start);
   const endMin = toMinutes(dayCfg.end);
@@ -805,17 +814,14 @@ async function sampleDateForWeekday(barberId, weekday) {
   const wd = Number(weekday);
 
   if (!(wd >= 0 && wd <= 6)) return null;
-  if (!cfg.weekly?.[wd]?.enabled) return null;
 
+  // Procura uma data futura que realmente esteja liberada: escala semanal
+  // ou exceção de trabalho, respeitando sempre as folgas cadastradas.
   let cursor = todayYMD();
-  for (let i = 0; i < 400; i++) {
-    if (getDowFromYMD(cursor) === wd) break;
-    cursor = addDaysYMD(cursor, 1);
-  }
-
-  for (let i = 0; i < 60; i++) {
-    if (!cfg.daysOffDates?.includes(cursor)) return cursor;
-    cursor = addDaysYMD(cursor, 7);
+  for (let i = 0; i < 400; i++, cursor = addDaysYMD(cursor, 1)) {
+    if (getDowFromYMD(cursor) !== wd) continue;
+    if (cfg.daysOffDates?.includes(cursor)) continue;
+    if (cfg.weekly?.[wd]?.enabled || cfg.workExtraDates?.includes(cursor)) return cursor;
   }
 
   return null;
@@ -2087,6 +2093,7 @@ if (slotMinutes % 30 !== 0) {
 }
 
   const daysOffDates = body.daysOffDates;
+  const workExtraDates = body.workExtraDates;
 
   await dbRun(`INSERT OR IGNORE INTO barber_config (barber_id) VALUES (?)`, [barberId]);
 
@@ -2166,6 +2173,22 @@ await dbRun(
   for (const ymd of parsedDates) {
     await dbRun(
       `INSERT OR IGNORE INTO barber_days_off (barber_id, ymd) VALUES (?, ?)`,
+      [barberId, ymd]
+    );
+  }
+
+  await dbRun(`DELETE FROM barber_work_extra_dates WHERE barber_id = ?`, [barberId]);
+  const parsedExtraDates = String(workExtraDates || "")
+    .split(/[\s,;]+/g)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map(toYMD)
+    .filter(Boolean)
+    .filter(isValidYMD);
+
+  for (const ymd of parsedExtraDates) {
+    await dbRun(
+      `INSERT OR IGNORE INTO barber_work_extra_dates (barber_id, ymd) VALUES (?, ?)`,
       [barberId, ymd]
     );
   }
