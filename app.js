@@ -543,11 +543,14 @@ async function generateServiceBaseSlotsForDateAndBarber(ymd, barberId) {
 
   const config = await loadBarberConfig(barberId);
   const dow = getDowFromYMD(ymd);
-  const dayCfg = config.weekly?.[dow];
-
-  // Folga específica sempre prevalece; data extra libera o dia mesmo fora da escala.
+  const weeklyCfg = config.weekly?.[dow];
+  // Folga específica sempre prevalece. Datas extras usam horários próprios.
   if (config.daysOffDates?.includes(ymd)) return [];
-  const isExtraWorkDate = config.workExtraDates?.includes(ymd);
+  const extraCfg = (config.workExtraSchedules || []).find((item) => item.ymd === ymd);
+  const dayCfg = extraCfg && extraCfg.start && extraCfg.end
+    ? { ...weeklyCfg, ...extraCfg, enabled: true }
+    : weeklyCfg;
+  const isExtraWorkDate = !!extraCfg || config.workExtraDates?.includes(ymd);
   if (!dayCfg || (!dayCfg.enabled && !isExtraWorkDate)) return [];
 
   const startMin = toMinutes(dayCfg.start);
@@ -691,7 +694,7 @@ const cfg2 =
     [barberId]
   );
   const extraWorkDates = await dbAll(
-    `SELECT ymd FROM barber_work_extra_dates WHERE barber_id = ? ORDER BY ymd`,
+    `SELECT ymd, start_time, end_time, lunch_start, lunch_end FROM barber_work_extra_dates WHERE barber_id = ? ORDER BY ymd`,
     [barberId]
   );
 
@@ -768,6 +771,17 @@ const cfg2 =
   weekly,
   daysOffDates: offs.map((o) => o.ymd),
   workExtraDates: extraWorkDates.map((o) => o.ymd),
+  workExtraSchedules: extraWorkDates.map((o) => {
+    const weeklyDay = weekly?.[getDowFromYMD(o.ymd)] || {};
+    return {
+      ymd: o.ymd,
+      // Compatibilidade com datas extras cadastradas antes da jornada individual.
+      start: o.start_time || weeklyDay.start || cfg2.start || '',
+      end: o.end_time || weeklyDay.end || cfg2.end || '',
+      lunchStart: o.lunch_start || weeklyDay.lunchStart || '',
+      lunchEnd: o.lunch_end || weeklyDay.lunchEnd || '',
+    };
+  }),
 };
 }
 async function generateSlotsForDateAndBarber(ymd, barberId) {
@@ -776,11 +790,15 @@ async function generateSlotsForDateAndBarber(ymd, barberId) {
   const config = await loadBarberConfig(barberId);
 
   const dow = getDowFromYMD(ymd);
-  const dayCfg = config.weekly?.[dow];
+  const weeklyCfg = config.weekly?.[dow];
 
-  // Folga específica tem prioridade sobre qualquer outra regra.
+  // Folga específica tem prioridade. Cada data extra pode ter sua própria jornada.
   if (config.daysOffDates?.includes(ymd)) return [];
-  const isExtraWorkDate = config.workExtraDates?.includes(ymd);
+  const extraCfg = (config.workExtraSchedules || []).find((item) => item.ymd === ymd);
+  const dayCfg = extraCfg && extraCfg.start && extraCfg.end
+    ? { ...weeklyCfg, ...extraCfg, enabled: true }
+    : weeklyCfg;
+  const isExtraWorkDate = !!extraCfg || config.workExtraDates?.includes(ymd);
   if (!dayCfg || (!dayCfg.enabled && !isExtraWorkDate)) return [];
 
   const startMin = toMinutes(dayCfg.start);
@@ -2093,7 +2111,7 @@ if (slotMinutes % 30 !== 0) {
 }
 
   const daysOffDates = body.daysOffDates;
-  const workExtraDates = body.workExtraDates;
+  const workExtraScheduleRaw = body.workExtraSchedule;
 
   await dbRun(`INSERT OR IGNORE INTO barber_config (barber_id) VALUES (?)`, [barberId]);
 
@@ -2177,19 +2195,37 @@ await dbRun(
     );
   }
 
-  await dbRun(`DELETE FROM barber_work_extra_dates WHERE barber_id = ?`, [barberId]);
-  const parsedExtraDates = String(workExtraDates || "")
-    .split(/[\s,;]+/g)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map(toYMD)
-    .filter(Boolean)
-    .filter(isValidYMD);
+  let parsedExtraSchedules = [];
+  try {
+    const raw = JSON.parse(String(workExtraScheduleRaw || '[]'));
+    if (Array.isArray(raw)) parsedExtraSchedules = raw;
+  } catch (_) {
+    parsedExtraSchedules = [];
+  }
 
-  for (const ymd of parsedExtraDates) {
+  const normalizedExtraSchedules = [];
+  for (const item of parsedExtraSchedules) {
+    const ymd = toYMD(item?.ymd);
+    const start = String(item?.start || '').trim();
+    const end = String(item?.end || '').trim();
+    const lunchStart = String(item?.lunchStart || '').trim();
+    const lunchEnd = String(item?.lunchEnd || '').trim();
+    const validTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!ymd || !isValidYMD(ymd) || !validTime(start) || !validTime(end)) continue;
+    if (toMinutes(end) <= toMinutes(start)) continue;
+    if ((lunchStart && !validTime(lunchStart)) || (lunchEnd && !validTime(lunchEnd))) continue;
+    if (!!lunchStart !== !!lunchEnd) continue;
+    if (lunchStart && (toMinutes(lunchEnd) <= toMinutes(lunchStart) || toMinutes(lunchStart) < toMinutes(start) || toMinutes(lunchEnd) > toMinutes(end))) continue;
+    normalizedExtraSchedules.push({ ymd, start, end, lunchStart, lunchEnd });
+  }
+
+  // Remove duplicatas por data, mantendo a última configuração recebida.
+  const byDate = new Map(normalizedExtraSchedules.map((item) => [item.ymd, item]));
+  await dbRun(`DELETE FROM barber_work_extra_dates WHERE barber_id = ?`, [barberId]);
+  for (const item of byDate.values()) {
     await dbRun(
-      `INSERT OR IGNORE INTO barber_work_extra_dates (barber_id, ymd) VALUES (?, ?)`,
-      [barberId, ymd]
+      `INSERT INTO barber_work_extra_dates (barber_id, ymd, start_time, end_time, lunch_start, lunch_end) VALUES (?, ?, ?, ?, ?, ?)`,
+      [barberId, item.ymd, item.start, item.end, item.lunchStart, item.lunchEnd]
     );
   }
 

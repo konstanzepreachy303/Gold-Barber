@@ -286,6 +286,12 @@ await pool.query(`
       );
     `);
 
+    // Horários próprios para cada data extra (compatível com instalações antigas).
+    await pool.query(`ALTER TABLE barber_work_extra_dates ADD COLUMN IF NOT EXISTS start_time TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE barber_work_extra_dates ADD COLUMN IF NOT EXISTS end_time TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE barber_work_extra_dates ADD COLUMN IF NOT EXISTS lunch_start TEXT NOT NULL DEFAULT ''`);
+    await pool.query(`ALTER TABLE barber_work_extra_dates ADD COLUMN IF NOT EXISTS lunch_end TEXT NOT NULL DEFAULT ''`);
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS services (
         id SERIAL PRIMARY KEY,
