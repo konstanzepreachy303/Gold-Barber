@@ -664,6 +664,38 @@
     grid-template-columns: 1fr;
   }
 }
+
+    .extra-work-manager{margin-top:14px;padding:16px;border:1px solid rgba(201,162,39,.25);border-radius:18px;background:linear-gradient(145deg,rgba(201,162,39,.07),rgba(255,255,255,.025));}
+    .extra-work-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;}
+    .extra-work-title{font-size:16px;font-weight:900;color:var(--gold2);margin-bottom:4px;}
+    .extra-work-count{font-size:11px;font-weight:900;border:1px solid rgba(201,162,39,.3);color:var(--gold2);padding:6px 10px;border-radius:999px;white-space:nowrap;}
+    .extra-work-editor{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:14px;}
+    .extra-work-calendar,.extra-work-fields{border:1px solid rgba(255,255,255,.09);border-radius:15px;padding:13px;background:rgba(0,0,0,.22);min-width:0;}
+    .extra-calendar-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+    .extra-calendar-top strong{font-size:14px;text-transform:capitalize;}
+    .extra-calendar-nav{width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--txt);font-size:22px;cursor:pointer;}
+    .extra-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;}
+    .extra-weekdays{margin-bottom:6px;text-align:center;color:var(--muted);font-size:10px;font-weight:900;}
+    .extra-day{aspect-ratio:1;border:1px solid transparent;border-radius:10px;background:rgba(255,255,255,.045);color:var(--txt);font-weight:800;cursor:pointer;position:relative;}
+    .extra-day:hover{border-color:rgba(201,162,39,.55);}
+    .extra-day.muted-day{opacity:.25;}
+    .extra-day.is-selected{background:var(--gold);color:#111;border-color:var(--gold2);}
+    .extra-day.is-saved:not(.is-selected){background:rgba(25,195,125,.16);border-color:rgba(25,195,125,.42);color:#8ce8bd;}
+    .extra-day.is-off:not(.is-selected){text-decoration:line-through;opacity:.38;}
+    .extra-calendar-legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:10px;}
+    .extra-calendar-legend span{display:flex;align-items:center;gap:5px;}
+    .extra-calendar-legend .dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--gold);}
+    .extra-calendar-legend .dot.saved{background:var(--green);}.extra-calendar-legend .dot.off{background:var(--red);}
+    .extra-selected-date{font-size:14px;font-weight:900;color:var(--gold2);margin:2px 0 13px;}
+    .extra-time-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .extra-time-grid label{font-size:11px;font-weight:800;color:var(--muted);}
+    .extra-time-grid input{margin-top:6px;width:100%;min-width:0;}
+    .extra-work-summary{margin:12px 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.055);font-size:12px;color:var(--muted);font-weight:800;}
+    .extra-schedule-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;margin-top:12px;}
+    .extra-schedule-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border:1px solid rgba(25,195,125,.22);border-radius:12px;background:rgba(25,195,125,.055);}
+    .extra-schedule-item strong{display:block;font-size:12px;}.extra-schedule-item small{display:block;color:var(--muted);font-size:10px;margin-top:4px;}
+    .extra-schedule-actions{display:flex;gap:5px;}.extra-schedule-actions button{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--txt);border-radius:8px;padding:6px 8px;cursor:pointer;font-size:11px;}
+    @media(max-width:700px){.extra-work-editor{grid-template-columns:1fr;}.extra-work-manager{padding:12px;}.extra-time-grid{gap:8px;}}
   </style>
 </head>
 
@@ -798,7 +830,8 @@ const rankingServicos = Object.values(porServico).sort((a,b) => b.total - a.tota
     const selectedCfgBarberObj = selectedConfigBarber || null;
     const selectedCfg = selectedCfgBarberId && barberConfigs ? barberConfigs[selectedCfgBarberId] : null;
     const selectedCfgDaysOff = selectedCfg ? (selectedCfg.daysOffDates || []).map(ymdToDmy).join(", ") : "";
-    const selectedCfgWorkExtraDates = selectedCfg ? (selectedCfg.workExtraDates || []).map(ymdToDmy).join(", ") : "";
+    const selectedCfgWorkExtraSchedules = selectedCfg ? (selectedCfg.workExtraSchedules || []).map(item => ({ ymd: item.ymd, start: item.start || '', end: item.end || '', lunchStart: item.lunchStart || '', lunchEnd: item.lunchEnd || '' })) : [];
+    const selectedCfgDaysOffJson = selectedCfg ? (selectedCfg.daysOffDates || []) : [];
   %>
 
   <header>
@@ -1255,10 +1288,42 @@ mesmo com o painel em segundo plano.
         <div class="muted">Dica: você também pode digitar com hífen, ex.: 10-02-2026.</div>
       </div>
 
-      <div class="full">
-        <label>Dias extras de trabalho (DD/MM/AAAA, separados por vírgula/espaço)</label>
-        <input name="workExtraDates" value="<%= selectedCfgWorkExtraDates %>" placeholder="15/02/2026, 22/02/2026" />
-        <div class="muted">Permite trabalhar em datas fora da escala semanal, usando os horários configurados para aquele dia da semana. Se a mesma data estiver em Folgas, a folga prevalece.</div>
+      <div class="full extra-work-manager" id="extraWorkManager">
+        <div class="extra-work-heading">
+          <div>
+            <div class="extra-work-title">Dias extras de trabalho</div>
+            <div class="muted">Escolha uma data no calendário e defina os horários exclusivos daquele dia.</div>
+          </div>
+          <span class="extra-work-count" id="extraWorkCount">0 datas</span>
+        </div>
+        <input type="hidden" name="workExtraSchedule" id="workExtraScheduleInput" value="<%= JSON.stringify(selectedCfgWorkExtraSchedules) %>">
+        <div class="extra-work-editor">
+          <div class="extra-work-calendar">
+            <div class="extra-calendar-top">
+              <button type="button" class="extra-calendar-nav" id="extraPrevMonth" aria-label="Mês anterior">‹</button>
+              <strong id="extraCalendarMonth"></strong>
+              <button type="button" class="extra-calendar-nav" id="extraNextMonth" aria-label="Próximo mês">›</button>
+            </div>
+            <div class="extra-calendar-grid extra-weekdays">
+              <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+            </div>
+            <div class="extra-calendar-grid" id="extraCalendarDays"></div>
+            <div class="extra-calendar-legend"><span><i class="dot selected"></i> Selecionado</span><span><i class="dot saved"></i> Cadastrado</span><span><i class="dot off"></i> Folga</span></div>
+          </div>
+          <div class="extra-work-fields">
+            <div class="extra-selected-date" id="extraSelectedDate">Selecione uma data no calendário</div>
+            <div class="extra-time-grid">
+              <label>Início <input type="time" id="extraStartTime" value="09:00"></label>
+              <label>Encerramento <input type="time" id="extraEndTime" value="18:00"></label>
+              <label>Início do intervalo <input type="time" id="extraLunchStart"></label>
+              <label>Fim do intervalo <input type="time" id="extraLunchEnd"></label>
+            </div>
+            <div class="extra-work-summary" id="extraWorkSummary">Selecione os horários para calcular a carga horária.</div>
+            <button type="button" class="btn btnPrimary" id="extraAddBtn" style="width:100%;">＋ Adicionar dia extra</button>
+            <div class="muted" id="extraWorkMessage">A folga cadastrada para a mesma data sempre prevalece.</div>
+          </div>
+        </div>
+        <div class="extra-schedule-list" id="extraScheduleList"></div>
       </div>
 
       <div class="full">
@@ -3305,6 +3370,93 @@ finDataFim.addEventListener("click", () => {
 
   applyFinanceiro();
 }
+
+
+    // Gerenciador visual de dias extras: calendário + jornada específica por data.
+    (() => {
+      const form = document.getElementById('workExtraScheduleInput');
+      const calendar = document.getElementById('extraCalendarDays');
+      if (!form || !calendar) return;
+      const $ = (id) => document.getElementById(id);
+      const safeJson = (value) => { try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : []; } catch (_) { return []; } };
+      let schedules = safeJson(form.value);
+      const daysOff = new Set(safeJson(<%- JSON.stringify(selectedCfgDaysOffJson).replace(/</g, '\\u003c') %>));
+      const today = new Date();
+      let month = new Date(today.getFullYear(), today.getMonth(), 1);
+      let selectedDate = '';
+      let editingDate = '';
+      const dateKey = (date) => `${date.getFullYear()}-${pad2(date.getMonth()+1)}-${pad2(date.getDate())}`;
+      const parseDate = (value) => { const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; };
+      const prettyDate = (value) => { const d = parseDate(value); return d ? d.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}) : value; };
+      const timeMin = (value) => { const m = String(value || '').match(/^(\d{2}):(\d{2})$/); return m ? +m[1]*60 + +m[2] : null; };
+      const updateHidden = () => { form.value = JSON.stringify(schedules); $('extraWorkCount').textContent = `${schedules.length} ${schedules.length === 1 ? 'data' : 'datas'}`; };
+      const renderCalendar = () => {
+        $('extraCalendarMonth').textContent = month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+        calendar.innerHTML = '';
+        const first = new Date(month.getFullYear(),month.getMonth(),1);
+        const start = new Date(first); start.setDate(1-first.getDay());
+        for(let i=0;i<42;i++){
+          const d = new Date(start); d.setDate(start.getDate()+i);
+          const key = dateKey(d);
+          const btn = document.createElement('button'); btn.type='button'; btn.className='extra-day'; btn.textContent=String(d.getDate());
+          if(d.getMonth()!==month.getMonth()) btn.classList.add('muted-day');
+          if(key===selectedDate) btn.classList.add('is-selected');
+          if(schedules.some(x=>x.ymd===key)) btn.classList.add('is-saved');
+          if(daysOff.has(key)) btn.classList.add('is-off');
+          btn.title = daysOff.has(key) ? 'Esta data está cadastrada como folga' : prettyDate(key);
+          btn.addEventListener('click',()=>selectDate(key)); calendar.appendChild(btn);
+        }
+      };
+      const updateSummary = () => {
+        const start=timeMin($('extraStartTime').value), end=timeMin($('extraEndTime').value);
+        const lunchStart=timeMin($('extraLunchStart').value), lunchEnd=timeMin($('extraLunchEnd').value);
+        if(start===null||end===null||end<=start){$('extraWorkSummary').textContent='Informe um horário de início e encerramento válido.';return;}
+        if((lunchStart===null)!==(lunchEnd===null) || (lunchStart!==null && (lunchEnd<=lunchStart||lunchStart<start||lunchEnd>end))){$('extraWorkSummary').textContent='Confira o intervalo: ele precisa estar dentro da jornada.';return;}
+        const total=end-start-(lunchStart===null?0:lunchEnd-lunchStart);
+        $('extraWorkSummary').textContent=`Carga horária: ${Math.floor(total/60)}h${String(total%60).padStart(2,'0')} líquidas`;
+      };
+      const selectDate = (key, item) => {
+        selectedDate=key; editingDate=item?key:'';
+        $('extraSelectedDate').textContent=prettyDate(key);
+        $('extraStartTime').value=item?.start||'09:00'; $('extraEndTime').value=item?.end||'18:00';
+        $('extraLunchStart').value=item?.lunchStart||''; $('extraLunchEnd').value=item?.lunchEnd||'';
+        $('extraAddBtn').textContent=item?'Salvar alterações':'＋ Adicionar dia extra';
+        $('extraWorkMessage').textContent=daysOff.has(key)?'Atenção: esta data está cadastrada como folga e não ficará disponível enquanto continuar em Folgas.':'A folga cadastrada para a mesma data sempre prevalece.';
+        updateSummary(); renderCalendar();
+      };
+      const renderList = () => {
+        const list=$('extraScheduleList'); list.innerHTML='';
+        schedules.sort((a,b)=>a.ymd.localeCompare(b.ymd));
+        schedules.forEach(item=>{
+          const card=document.createElement('div'); card.className='extra-schedule-item';
+          const info=document.createElement('div');
+          const strong=document.createElement('strong'); strong.textContent=parseDate(item.ymd)?.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'})||item.ymd;
+          const small=document.createElement('small'); small.textContent=`${item.start} às ${item.end}${item.lunchStart&&item.lunchEnd?` · Intervalo ${item.lunchStart}–${item.lunchEnd}`:' · Sem intervalo'}`;
+          info.append(strong,small);
+          const actions=document.createElement('div'); actions.className='extra-schedule-actions';
+          const edit=document.createElement('button'); edit.type='button'; edit.textContent='Editar'; edit.addEventListener('click',()=>{selectDate(item.ymd,item);$('extraWorkManager').scrollIntoView({behavior:'smooth',block:'center'});});
+          const remove=document.createElement('button'); remove.type='button'; remove.textContent='Excluir'; remove.addEventListener('click',()=>{schedules=schedules.filter(x=>x.ymd!==item.ymd);updateHidden();renderList();renderCalendar();if(selectedDate===item.ymd){editingDate='';$('extraAddBtn').textContent='＋ Adicionar dia extra';}});
+          actions.append(edit,remove);card.append(info,actions);list.appendChild(card);
+        });
+        if(!schedules.length){const empty=document.createElement('div');empty.className='muted';empty.textContent='Nenhum dia extra cadastrado ainda.';list.appendChild(empty);}
+      };
+      $('extraPrevMonth').addEventListener('click',()=>{month.setMonth(month.getMonth()-1);renderCalendar();});
+      $('extraNextMonth').addEventListener('click',()=>{month.setMonth(month.getMonth()+1);renderCalendar();});
+      ['extraStartTime','extraEndTime','extraLunchStart','extraLunchEnd'].forEach(id=>$(id).addEventListener('input',updateSummary));
+      $('extraAddBtn').addEventListener('click',()=>{
+        if(!selectedDate){$('extraWorkMessage').textContent='Primeiro selecione uma data no calendário.';return;}
+        const start=$('extraStartTime').value,end=$('extraEndTime').value,lunchStart=$('extraLunchStart').value,lunchEnd=$('extraLunchEnd').value;
+        const a=timeMin(start),b=timeMin(end),c=timeMin(lunchStart),d=timeMin(lunchEnd);
+        if(a===null||b===null||b<=a){$('extraWorkMessage').textContent='Informe início e encerramento válidos.';return;}
+        if((c===null)!==(d===null)||(c!==null&&(d<=c||c<a||d>b))){$('extraWorkMessage').textContent='O intervalo deve ter início e fim válidos dentro da jornada.';return;}
+        const item={ymd:selectedDate,start,end,lunchStart,lunchEnd};
+        const index=schedules.findIndex(x=>x.ymd===selectedDate); if(index>=0)schedules[index]=item;else schedules.push(item);
+        updateHidden();renderList();renderCalendar();editingDate='';$('extraAddBtn').textContent='＋ Adicionar dia extra';
+        $('extraWorkMessage').textContent=daysOff.has(selectedDate)?'Dia salvo, mas a folga cadastrada tem prioridade. Remova a folga para liberar os horários.':'Dia extra salvo nesta configuração. Clique em Salvar config do barbeiro para aplicar.';
+      });
+      updateHidden();renderCalendar();renderList();
+    })();
+
   </script>
 </body>
 </html>
