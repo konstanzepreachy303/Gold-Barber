@@ -26,6 +26,7 @@ const pool = new Pool(
 const INSERT_TABLES_WITH_ID = new Set([
   'barbers',
   'barber_days_off',
+  'barber_work_extra_dates',
   'agendamentos',
   'agendamento_confirm_tokens',
   'agendamento_cancel_tokens',
@@ -93,6 +94,10 @@ if (/barber_config/i.test(sql)) {
   }
 
   if (/^INSERT\s+INTO/i.test(sql) && !/ON\s+CONFLICT/i.test(sql) && /barber_days_off/i.test(sql)) {
+    sql += ' ON CONFLICT DO NOTHING';
+  }
+
+  if (/^INSERT\s+INTO/i.test(sql) && !/ON\s+CONFLICT/i.test(sql) && /barber_work_extra_dates/i.test(sql)) {
     sql += ' ON CONFLICT DO NOTHING';
   }
 
@@ -265,6 +270,15 @@ await pool.query(`
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS barber_days_off (
+        id SERIAL PRIMARY KEY,
+        barber_id INTEGER NOT NULL REFERENCES barbers(id) ON DELETE CASCADE,
+        ymd TEXT NOT NULL,
+        UNIQUE(barber_id, ymd)
+      );
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS barber_work_extra_dates (
         id SERIAL PRIMARY KEY,
         barber_id INTEGER NOT NULL REFERENCES barbers(id) ON DELETE CASCADE,
         ymd TEXT NOT NULL,
