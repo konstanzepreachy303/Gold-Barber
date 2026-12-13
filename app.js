@@ -2180,9 +2180,17 @@ await dbRun(
 
   await dbRun(`DELETE FROM barber_days_off WHERE barber_id = ?`, [barberId]);
 
-  const parsedDates = String(daysOffDates || "")
-    .split(/[\s,;]+/g)
-    .map((s) => s.trim())
+  let rawDaysOff = [];
+  try {
+    const parsed = JSON.parse(String(daysOffDates || '[]'));
+    if (Array.isArray(parsed)) rawDaysOff = parsed;
+    else rawDaysOff = String(daysOffDates || '').split(/[\s,;]+/g);
+  } catch (_) {
+    // Compatibilidade com o formato antigo: datas digitadas separadas por vírgula/espaço.
+    rawDaysOff = String(daysOffDates || '').split(/[\s,;]+/g);
+  }
+  const parsedDates = rawDaysOff
+    .map((value) => String(value || '').trim())
     .filter(Boolean)
     .map(toYMD)
     .filter(Boolean)
