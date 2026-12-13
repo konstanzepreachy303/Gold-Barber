@@ -798,6 +798,7 @@ const rankingServicos = Object.values(porServico).sort((a,b) => b.total - a.tota
     const selectedCfgBarberObj = selectedConfigBarber || null;
     const selectedCfg = selectedCfgBarberId && barberConfigs ? barberConfigs[selectedCfgBarberId] : null;
     const selectedCfgDaysOff = selectedCfg ? (selectedCfg.daysOffDates || []).map(ymdToDmy).join(", ") : "";
+    const selectedCfgWorkExtraDates = selectedCfg ? (selectedCfg.workExtraDates || []).map(ymdToDmy).join(", ") : "";
   %>
 
   <header>
@@ -1252,6 +1253,12 @@ mesmo com o painel em segundo plano.
         <label>Folgas (DD/MM/AAAA, separadas por vírgula/espaco)</label>
         <input name="daysOffDates" value="<%= selectedCfgDaysOff %>" placeholder="10/02/2026, 11/02/2026" />
         <div class="muted">Dica: você também pode digitar com hífen, ex.: 10-02-2026.</div>
+      </div>
+
+      <div class="full">
+        <label>Dias extras de trabalho (DD/MM/AAAA, separados por vírgula/espaço)</label>
+        <input name="workExtraDates" value="<%= selectedCfgWorkExtraDates %>" placeholder="15/02/2026, 22/02/2026" />
+        <div class="muted">Permite trabalhar em datas fora da escala semanal, usando os horários configurados para aquele dia da semana. Se a mesma data estiver em Folgas, a folga prevalece.</div>
       </div>
 
       <div class="full">
